@@ -19,7 +19,7 @@ function dfrcs_admin_notice_plugin_dependencies() {
 	 * @var Dfrcs_Plugin_Dependency[] $dependencies
 	 */
 	$dependencies = array(
-		new Dfrcs_Plugin_Dependency( 'Datafeedr API', 'datafeedr-api/datafeedr-api.php', '1.0.75' ),
+		new Dfrcs_Plugin_Dependency( 'Datafeedr API', 'datafeedr-api/datafeedr-api.php', '1.4.3' ),
 	);
 
 	foreach ( $dependencies as $dependency ) {
@@ -157,7 +157,7 @@ function dfrcs_cache_lifetime() {
 	$name    = 'dfrcs_options[' . $key . ']';
 	$value   = dfrcs_get_option( $key );
 	$default = dfrcs_default_options( $key );
-	echo '<input type="text" name="' . $name . '" value="' . $value . '"> ' . __( 'seconds', DFRCS_DOMAIN );
+	echo '<input type="text" name="' . $name . '" value="' . esc_attr( $value ) . '"> ' . __( 'seconds', DFRCS_DOMAIN );
 	echo '<p class="description">';
 	echo __( 'How often, in seconds, should your comparison sets be updated. The lower the number, the more API requests will be required.', DFRCS_DOMAIN );
 	echo '<br />';
@@ -173,7 +173,7 @@ function dfrcs_max_api_requests() {
 	$name    = 'dfrcs_options[' . $key . ']';
 	$value   = dfrcs_get_option( $key );
 	$default = dfrcs_default_options( $key );
-	echo '<input type="text" name="' . $name . '" value="' . $value . '"> ' . __( 'requests', DFRCS_DOMAIN );
+	echo '<input type="text" name="' . $name . '" value="' . esc_attr( $value ) . '"> ' . __( 'requests', DFRCS_DOMAIN );
 	echo '<p class="description">';
 	echo __( 'The maximum number of API requests to use when creating or updating a comparison set.', DFRCS_DOMAIN );
 	echo '<br />';
@@ -249,7 +249,7 @@ function dfrcs_minimum_num_products() {
 	$name    = 'dfrcs_options[' . $key . ']';
 	$value   = dfrcs_get_option( $key );
 	$default = dfrcs_default_options( $key );
-	echo '<input type="text" name="' . $name . '" value="' . $value . '"> ' . __( 'results', DFRCS_DOMAIN );
+	echo '<input type="text" name="' . $name . '" value="' . esc_attr( $value ) . '"> ' . __( 'results', DFRCS_DOMAIN );
 	echo '<p class="description">';
 	echo __( 'If the comparison set contains fewer products than this number, the set will not be displayed.', DFRCS_DOMAIN );
 	echo '<br />';
@@ -357,7 +357,7 @@ function dfrcs_min_viewing_cap() {
 	echo '<select name="' . $name . '">';
 	echo '<option value="" ' . selected( $value, '', false ) . '>' . __( 'None', DFRCS_DOMAIN ) . '</option>';
 	foreach ( $roles as $key => $role ) {
-		echo '<option value="' . $key . '" ' . selected( $value, $key, false ) . '>' . __( $role['name'], DFRCS_DOMAIN ) . '</option>';
+		echo '<option value="' . esc_attr( $key ) . '" ' . selected( $value, $key, false ) . '>' . esc_html( translate_user_role( $role['name'] ) ) . '</option>';
 	}
 	echo '</select>';
 
@@ -837,21 +837,48 @@ function dfrcs_amazon_disclaimer_timezone_format_setting() {
 
 function dfrcs_options_validate( $input ) {
 
+	$input = is_array( $input ) ? $input : array();
+
+	// Text settings must be strings. Missing or non-string values become ''.
+	$text_keys = array(
+		'title',
+		'link_text',
+		'loading_text',
+		'used_label',
+		'min_viewing_cap',
+		'debug_fields',
+		'no_results_message',
+		'exclude_duplicate_fields',
+		'barcode_fields',
+		'brand_name_stopwords',
+		'mandatory_keywords',
+		'product_name_stopwords',
+		'amazon_disclaimer_title',
+		'amazon_disclaimer_anchor',
+		'amazon_disclaimer_message',
+		'amazon_disclaimer_date_format',
+		'amazon_disclaimer_timezone_format',
+	);
+	foreach ( $text_keys as $text_key ) {
+		$input[ $text_key ] = ( isset( $input[ $text_key ] ) && is_scalar( $input[ $text_key ] ) ) ? (string) $input[ $text_key ] : '';
+	}
+
 	// Cache Lifetime
-	$newinput['cache_lifetime'] = intval( $input['cache_lifetime'] );
+	$newinput['cache_lifetime'] = intval( $input['cache_lifetime'] ?? 0 );
 	if ( $newinput['cache_lifetime'] <= 0 ) {
 		$newinput['cache_lifetime'] = dfrcs_default_options( 'cache_lifetime' );
 	}
 
 	// Maximum API Requests
-	$newinput['max_api_requests'] = intval( $input['max_api_requests'] );
+	$newinput['max_api_requests'] = intval( $input['max_api_requests'] ?? 0 );
 	if ( $newinput['max_api_requests'] <= 0 ) {
 		$newinput['max_api_requests'] = dfrcs_default_options( 'max_api_requests' );
 	}
 
 	// Integrations
+	// Integrations (only integrations that ship with this plugin can be enabled; each one is a file in /integrations/).
 	if ( isset( $input['integrations'] ) && is_array( $input['integrations'] ) ) {
-		$newinput['integrations'] = array_unique( $input['integrations'] );
+		$newinput['integrations'] = array_values( array_intersect( array_unique( $input['integrations'] ), dfrcs_available_integrations() ) );
 	} else {
 		$newinput['integrations'] = array();
 	}
@@ -864,14 +891,14 @@ function dfrcs_options_validate( $input ) {
 	}
 
 	// Display Method
-	if ( in_array( $input['display_method'], array( 'php', 'data' ) ) ) {
+	if ( in_array( $input['display_method'] ?? '', array( 'php', 'data' ), true ) ) {
 		$newinput['display_method'] = $input['display_method'];
 	} else {
 		$newinput['display_method'] = dfrcs_default_options( 'display_method' );
 	}
 
 	// Minimum Number of Results
-	$newinput['minimum_num_products'] = intval( $input['minimum_num_products'] );
+	$newinput['minimum_num_products'] = intval( $input['minimum_num_products'] ?? 0 );
 	if ( $newinput['minimum_num_products'] <= 0 ) {
 		$newinput['minimum_num_products'] = dfrcs_default_options( 'minimum_num_products' );
 	}
@@ -891,22 +918,22 @@ function dfrcs_options_validate( $input ) {
 	}
 
 	// Title (can be empty)
-	$newinput['title'] = trim( $input['title'] );
+	$newinput['title'] = dfrcs_sanitize_setting_text( $input['title'] );
 
 	// Link Text
-	$newinput['link_text'] = trim( $input['link_text'] );
+	$newinput['link_text'] = trim( wp_kses_post( $input['link_text'] ) );
 	if ( empty( $newinput['link_text'] ) ) {
 		$newinput['link_text'] = dfrcs_default_options( 'link_text' );
 	}
 
 	// Loading Text
-	$newinput['loading_text'] = trim( $input['loading_text'] );
+	$newinput['loading_text'] = dfrcs_sanitize_css_content( $input['loading_text'] );
 	if ( empty( $newinput['loading_text'] ) ) {
 		$newinput['loading_text'] = dfrcs_default_options( 'loading_text' );
 	}
 
 	// Used Label
-	$newinput['used_label'] = trim( $input['used_label'] );
+	$newinput['used_label'] = dfrcs_sanitize_setting_text( $input['used_label'] );
 	if ( empty( $newinput['used_label'] ) ) {
 		$newinput['used_label'] = dfrcs_default_options( 'used_label' );
 	}
@@ -947,7 +974,11 @@ function dfrcs_options_validate( $input ) {
 	}
 
 	// Minimum Viewing Capability
+	// Role or capability name passed to current_user_can().
 	$newinput['min_viewing_cap'] = trim( $input['min_viewing_cap'] );
+	if ( ! preg_match( '/^[A-Za-z0-9_-]*$/', $newinput['min_viewing_cap'] ) ) {
+		$newinput['min_viewing_cap'] = '';
+	}
 
 	// Debug Fields
 	$newinput['debug_fields'] = trim( $input['debug_fields'] );
@@ -956,10 +987,10 @@ function dfrcs_options_validate( $input ) {
 	}
 	$newinput['debug_fields'] = str_replace( " ", "", $newinput['debug_fields'] );
 	$newinput['debug_fields'] = explode( ",", $newinput['debug_fields'] );
-	$newinput['debug_fields'] = array_filter( array_unique( $newinput['debug_fields'] ) );
+	$newinput['debug_fields'] = dfrcs_sanitize_field_names( $newinput['debug_fields'] );
 
 	// No Results Message
-	$newinput['no_results_message'] = trim( $input['no_results_message'] );
+	$newinput['no_results_message'] = trim( wp_kses_post( $input['no_results_message'] ) );
 
 	// Query Amazon
 	if ( isset( $input['query_by_amazon'] ) && ( '1' == $input['query_by_amazon'] ) ) {
@@ -997,7 +1028,7 @@ function dfrcs_options_validate( $input ) {
 	}
 
 	// Keyword Accuracy
-	if ( in_array( $input['keyword_accuracy'], array( 70, 75, 80, 85, 90, 95, 100 ) ) ) {
+	if ( isset( $input['keyword_accuracy'] ) && is_scalar( $input['keyword_accuracy'] ) && in_array( (string) $input['keyword_accuracy'], array( '70', '75', '80', '85', '90', '95', '100' ), true ) ) {
 		$newinput['keyword_accuracy'] = $input['keyword_accuracy'];
 	} else {
 		$newinput['keyword_accuracy'] = dfrcs_default_options( 'keyword_accuracy' );
@@ -1010,7 +1041,7 @@ function dfrcs_options_validate( $input ) {
 	} else {
 		$newinput['exclude_duplicate_fields'] = str_replace( " ", "", $newinput['exclude_duplicate_fields'] );
 		$newinput['exclude_duplicate_fields'] = explode( ",", $newinput['exclude_duplicate_fields'] );
-		$newinput['exclude_duplicate_fields'] = array_filter( array_unique( $newinput['exclude_duplicate_fields'] ) );
+		$newinput['exclude_duplicate_fields'] = dfrcs_sanitize_field_names( $newinput['exclude_duplicate_fields'] );
 	}
 
 	// Barcode Fields
@@ -1020,7 +1051,7 @@ function dfrcs_options_validate( $input ) {
 	}
 	$newinput['barcode_fields'] = str_replace( " ", "", $newinput['barcode_fields'] );
 	$newinput['barcode_fields'] = explode( ",", $newinput['barcode_fields'] );
-	$newinput['barcode_fields'] = array_filter( array_unique( $newinput['barcode_fields'] ) );
+	$newinput['barcode_fields'] = dfrcs_sanitize_field_names( $newinput['barcode_fields'] );
 
 	// Brand Name Stopwords
 	$newinput['brand_name_stopwords'] = trim( $input['brand_name_stopwords'] );
@@ -1029,7 +1060,7 @@ function dfrcs_options_validate( $input ) {
 	}
 	$newinput['brand_name_stopwords'] = str_replace( " ", "", $newinput['brand_name_stopwords'] );
 	$newinput['brand_name_stopwords'] = explode( ",", $newinput['brand_name_stopwords'] );
-	$newinput['brand_name_stopwords'] = array_filter( array_unique( $newinput['brand_name_stopwords'] ) );
+	$newinput['brand_name_stopwords'] = array_filter( array_unique( array_map( 'dfrcs_sanitize_setting_text', $newinput['brand_name_stopwords'] ) ) );
 
 	// Mandatory Keywords
 	$newinput['mandatory_keywords'] = trim( $input['mandatory_keywords'] );
@@ -1038,7 +1069,7 @@ function dfrcs_options_validate( $input ) {
 	}
 	$newinput['mandatory_keywords'] = str_replace( " ", "", $newinput['mandatory_keywords'] );
 	$newinput['mandatory_keywords'] = explode( ",", $newinput['mandatory_keywords'] );
-	$newinput['mandatory_keywords'] = array_filter( array_unique( $newinput['mandatory_keywords'] ) );
+	$newinput['mandatory_keywords'] = array_filter( array_unique( array_map( 'dfrcs_sanitize_setting_text', $newinput['mandatory_keywords'] ) ) );
 
 	// Product Name Stopwords
 	$newinput['product_name_stopwords'] = trim( $input['product_name_stopwords'] );
@@ -1047,21 +1078,21 @@ function dfrcs_options_validate( $input ) {
 	}
 	$newinput['product_name_stopwords'] = str_replace( " ", "", $newinput['product_name_stopwords'] );
 	$newinput['product_name_stopwords'] = explode( ",", $newinput['product_name_stopwords'] );
-	$newinput['product_name_stopwords'] = array_filter( array_unique( $newinput['product_name_stopwords'] ) );
+	$newinput['product_name_stopwords'] = array_filter( array_unique( array_map( 'dfrcs_sanitize_setting_text', $newinput['product_name_stopwords'] ) ) );
 
 	// Amazon Disclaimer Title, Anchor and Message (all can be empty)
-	$newinput['amazon_disclaimer_title']   = trim( $input['amazon_disclaimer_title'] );
-	$newinput['amazon_disclaimer_anchor']  = trim( $input['amazon_disclaimer_anchor'] );
-	$newinput['amazon_disclaimer_message'] = trim( $input['amazon_disclaimer_message'] );
+	$newinput['amazon_disclaimer_title']   = dfrcs_sanitize_setting_text( $input['amazon_disclaimer_title'] );
+	$newinput['amazon_disclaimer_anchor']  = dfrcs_sanitize_setting_text( $input['amazon_disclaimer_anchor'] );
+	$newinput['amazon_disclaimer_message'] = trim( wp_kses( $input['amazon_disclaimer_message'], array( 'br' => array(), 'a' => array(), 'strong' => array(), 'em' => array() ) ) );
 
 	// Amazon Disclaimer Date format
-	$newinput['amazon_disclaimer_date_format'] = trim( $input['amazon_disclaimer_date_format'] );
+	$newinput['amazon_disclaimer_date_format'] = dfrcs_sanitize_setting_text( $input['amazon_disclaimer_date_format'] );
 	if ( empty( $newinput['amazon_disclaimer_date_format'] ) ) {
 		$newinput['amazon_disclaimer_date_format'] = dfrcs_default_options( 'amazon_disclaimer_date_format' );
 	}
 
 	// Amazon Disclaimer Timezone format
-	$newinput['amazon_disclaimer_timezone_format'] = trim( $input['amazon_disclaimer_timezone_format'] );
+	$newinput['amazon_disclaimer_timezone_format'] = dfrcs_sanitize_setting_text( $input['amazon_disclaimer_timezone_format'] );
 	if ( empty( $newinput['amazon_disclaimer_timezone_format'] ) ) {
 		$newinput['amazon_disclaimer_timezone_format'] = dfrcs_default_options( 'amazon_disclaimer_timezone_format' );
 	}
@@ -1071,14 +1102,15 @@ function dfrcs_options_validate( $input ) {
 
 function dfrcs_add_products_output() {
 
-	if ( ! isset( $_GET['hash'] ) ) {
+	$hash = dfrcs_request_hash();
+
+	if ( '' === $hash ) {
 		_e( 'Missing comparison set hash.', DFRCS_DOMAIN );
 
 		return;
 	}
 
-	$compset = dfrcs_select( $_GET['hash'] );
-	$hash    = $_GET['hash'];
+	$compset = dfrcs_select( $hash );
 
 	if ( ! $compset ) {
 		_e( 'Invalid comparison set.', DFRCS_DOMAIN );
@@ -1086,9 +1118,8 @@ function dfrcs_add_products_output() {
 		return;
 	}
 
-	if ( ! empty( $compset['last_query'] ) ) {
-		$last_query = unserialize( $compset['last_query'] );
-	} else {
+	$last_query = ( ! empty( $compset['last_query'] ) ) ? unserialize( $compset['last_query'], [ 'allowed_classes' => false ] ) : false;
+	if ( ! is_array( $last_query ) ) {
 		$last_query = array( 'field' => 'any', 'value' => '' );
 	}
 
@@ -1109,7 +1140,7 @@ function dfrcs_add_products_output() {
 			<span class="dfrcs_raw_query">
 				<a href="#" id="dfrcs_view_raw_query"><?php _e( 'view api request', DFRCS_DOMAIN ); ?></a>
 			</span>
-            <input type="hidden" name="dfrcs_hash" id="dfrcs_hash" value="<?php echo $hash; ?>"/>
+            <input type="hidden" name="dfrcs_hash" id="dfrcs_hash" value="<?php echo esc_attr( $hash ); ?>"/>
             <input name="search" type="submit" class="button" id="dfrcs_search"
                    value="<?php echo __( 'Search', DFRCS_DOMAIN ); ?>"/>
         </div>
@@ -1160,9 +1191,11 @@ function dfrcs_hide_admin_interface() {
 add_action( 'init', 'dfrcs_include_integration_files' );
 function dfrcs_include_integration_files() {
 	$integrations = dfrcs_get_option( 'integrations' );
-	if ( ! empty( $integrations ) ) {
+	if ( ! empty( $integrations ) && is_array( $integrations ) ) {
 		foreach ( $integrations as $integration ) {
-			require_once( DFRCS_PATH . 'integrations/' . $integration . '.php' );
+			if ( in_array( $integration, dfrcs_available_integrations(), true ) ) {
+				require_once( DFRCS_PATH . 'integrations/' . $integration . '.php' );
+			}
 		}
 	}
 }
@@ -1204,13 +1237,14 @@ function dfrcs_enqueue_scripts() {
 	wp_enqueue_style( 'dfrcs_compsets_style', DFRCS_URL . 'css/style.css', array(), DFRCS_VERSION );
 
 	// Dynamic CSS
-	$loading_text = dfrcs_get_option( 'loading_text' );
+	$loading_text = dfrcs_sanitize_css_content( dfrcs_get_option( 'loading_text' ) );
 	$data         = '.dfrcs_loading:after { content: "' . $loading_text . '"; }';
-	$data         = wp_kses( $data, array( "\'", '\"' ) );
 	wp_add_inline_style( 'dfrcs_compsets_style', $data );
 
-	// Google Fonts
-	wp_enqueue_style( 'dfrcs_google_fonts', 'https://fonts.googleapis.com/css?family=Roboto:400,700', false );
+	// Google Fonts (return false from the "dfrcs_load_google_fonts" filter to load no fonts from Google).
+	if ( apply_filters( 'dfrcs_load_google_fonts', true ) ) {
+		wp_enqueue_style( 'dfrcs_google_fonts', 'https://fonts.googleapis.com/css?family=Roboto:400,700', false );
+	}
 
 	// Admin CSS
 	if ( is_admin() ) {
@@ -1236,6 +1270,10 @@ function dfrcs_output_compset_ajax() {
 
 	$request = $_REQUEST;
 
+	if ( ! isset( $request['source'] ) || ! is_string( $request['source'] ) ) {
+		die();
+	}
+
 	$request_source = $request['source'];
 	$request_source = base64_decode( $request_source );
 	$request_source = unserialize( $request_source, [ 'allowed_classes' => false, 'max_depth' => 1 ] );
@@ -1245,7 +1283,7 @@ function dfrcs_output_compset_ajax() {
 		die();
 	}
 
-	$received_signature = $request_source['signature'];
+	$received_signature = ( isset( $request_source['signature'] ) && is_string( $request_source['signature'] ) ) ? $request_source['signature'] : '';
 	unset( $request_source['signature'] );
 	$check_signature = dfrcs_hash_hmac( serialize( $request_source ) );
 
@@ -1287,11 +1325,12 @@ function dfrcs_refresh_compset_ajax() {
 
 	$request = $_REQUEST;
 
-	if ( empty( $request['hash'] ) ) {
+	$hash = dfrcs_request_hash();
+
+	if ( '' === $hash || ! isset( $request['source'] ) || ! is_string( $request['source'] ) ) {
 		die();
 	}
 
-	$hash = str_replace( "#hash_", "", $request['hash'] );
 	dfrcs_refresh_compset( $hash );
 
 	$source = $request['source'];
@@ -1303,7 +1342,7 @@ function dfrcs_refresh_compset_ajax() {
 		die();
 	}
 
-	$received_signature = $source['signature'];
+	$received_signature = ( isset( $source['signature'] ) && is_string( $source['signature'] ) ) ? $source['signature'] : '';
 	unset( $source['signature'] );
 	$check_signature = dfrcs_hash_hmac( serialize( $source ) );
 
@@ -1364,19 +1403,13 @@ function dfrcs_remove_product() {
 
 	global $wpdb;
 
-	$request = $_REQUEST;
+	$hash   = dfrcs_request_hash();
+	$pid    = dfrcs_request_product_id();
+	$status = dfrcs_request_product_status();
 
-	if ( ! isset( $request['hash'] ) || empty( $request['hash'] ) ) {
+	if ( '' === $hash || '' === $pid ) {
 		die();
 	}
-
-	if ( ! isset( $request['pid'] ) || empty( $request['pid'] ) ) {
-		die();
-	}
-
-	$hash   = str_replace( "#hash_", "", $request['hash'] );
-	$pid    = trim( $request['pid'] );
-	$status = $request['status'];
 
 	$compset = dfrcs_select( $hash );
 
@@ -1386,25 +1419,25 @@ function dfrcs_remove_product() {
 	}
 
 	// Handle the "removed" array.
-	$removed = unserialize( $compset['removed'] );
-	if ( ! $removed ) {
+	$removed = unserialize( $compset['removed'], [ 'allowed_classes' => false ] );
+	if ( ! is_array( $removed ) ) {
 		$removed = array();
 	}
 
 	// Handle the "added" array.
-	$added = unserialize( $compset['added'] );
-	if ( ! $added ) {
+	$added = unserialize( $compset['added'], [ 'allowed_classes' => false ] );
+	if ( ! is_array( $added ) ) {
 		$added = array();
 	}
 
 	// If product was added automatically, add it to the "removed" column.
-	if ( "true" == $status['auto'] ) {
+	if ( $status['auto'] ) {
 		$removed[] = $pid;
 		$removed   = array_filter( array_unique( $removed ) );
 	}
 
 	// If product was added manually, remove it from the "added" column.
-	if ( "true" == $status['added'] && "false" == $status['auto'] ) {
+	if ( $status['added'] && ! $status['auto'] ) {
 		if ( ( $key = array_search( $pid, $added ) ) !== false ) {
 			unset( $added[ $key ] );
 		}
@@ -1444,19 +1477,13 @@ function dfrcs_restore_product() {
 
 	global $wpdb;
 
-	$request = $_REQUEST;
+	$hash   = dfrcs_request_hash();
+	$pid    = dfrcs_request_product_id();
+	$status = dfrcs_request_product_status();
 
-	if ( ! isset( $request['hash'] ) || empty( $request['hash'] ) ) {
+	if ( '' === $hash || '' === $pid ) {
 		die();
 	}
-
-	if ( ! isset( $request['pid'] ) || empty( $request['pid'] ) ) {
-		die();
-	}
-
-	$hash   = str_replace( "#hash_", "", $request['hash'] );
-	$pid    = trim( $request['pid'] );
-	$status = $request['status'];
 
 	$compset = dfrcs_select( $hash );
 
@@ -1466,19 +1493,19 @@ function dfrcs_restore_product() {
 	}
 
 	// Get removed IDs.
-	$removed = unserialize( $compset['removed'] );
-	if ( ! $removed ) {
+	$removed = unserialize( $compset['removed'], [ 'allowed_classes' => false ] );
+	if ( ! is_array( $removed ) ) {
 		$removed = array();
 	}
 
 	// Get added IDs.
-	$added = unserialize( $compset['added'] );
-	if ( ! $added ) {
+	$added = unserialize( $compset['added'], [ 'allowed_classes' => false ] );
+	if ( ! is_array( $added ) ) {
 		$added = array();
 	}
 
 	// If product has been removed but was originally added automatically, remove from "removed" column,
-	if ( "true" == $status['removed'] && "true" == $status['auto'] ) {
+	if ( $status['removed'] && $status['auto'] ) {
 		$key = array_search( $pid, $removed );
 		if ( $key !== false ) {
 			unset( $removed[ $key ] );
@@ -1488,7 +1515,7 @@ function dfrcs_restore_product() {
 	}
 
 	// If product has been excluded but was originally added automatically, add it to the "added" column to force it to appear.
-	if ( "true" == $status['excluded'] && "true" == $status['auto'] ) {
+	if ( $status['excluded'] && $status['auto'] ) {
 		$added[] = $pid;
 		$added   = array_filter( array_unique( $added ) );
 	}
@@ -1526,18 +1553,12 @@ function dfrcs_add_product() {
 
 	global $wpdb;
 
-	$request = $_REQUEST;
+	$hash = dfrcs_request_hash();
+	$pid  = dfrcs_request_product_id();
 
-	if ( ! isset( $request['hash'] ) || empty( $request['hash'] ) ) {
+	if ( '' === $hash || '' === $pid ) {
 		die();
 	}
-
-	if ( ! isset( $request['pid'] ) || empty( $request['pid'] ) ) {
-		die();
-	}
-
-	$hash = str_replace( "#hash_", "", $request['hash'] );
-	$pid  = trim( $request['pid'] );
 
 	$compset = dfrcs_select( $hash );
 
@@ -1546,9 +1567,9 @@ function dfrcs_add_product() {
 		die;
 	}
 
-	$added = unserialize( $compset['added'] );
+	$added = unserialize( $compset['added'], [ 'allowed_classes' => false ] );
 
-	if ( ! $added ) {
+	if ( ! is_array( $added ) ) {
 		$added = array();
 	}
 
@@ -1655,23 +1676,26 @@ function dfrcs_ajax_get_products() {
 		die( 'Permission denied' );
 	}
 
-	if ( ! isset( $_REQUEST['hash'] ) ) {
+	$hash = dfrcs_request_hash();
+
+	if ( '' === $hash ) {
 		die( 'Missing hash' );
 	}
 
-	$hash = $_REQUEST['hash'];
-
 	// Get products that should be excluded in the search.
 	$compset = dfrcs_select( $hash );
-	$removed = ( ! empty( $compset['removed'] ) ) ? unserialize( $compset['removed'] ) : array();
-	$removed = array_filter( $removed, 'is_numeric' ); // Remove non-numeric IDs (ie. Amazon IDs)
+	$removed = ( ! empty( $compset['removed'] ) ) ? unserialize( $compset['removed'], [ 'allowed_classes' => false ] ) : array();
+	$removed = array_filter( (array) $removed, 'is_numeric' ); // Remove non-numeric IDs (ie. Amazon IDs)
 
 	// Isolate the query
-	if ( isset ( $_REQUEST['query'] ) ) {
-		parse_str( $_REQUEST['query'], $query );
+	$query = array();
+	if ( isset( $_REQUEST['query'] ) && is_string( $_REQUEST['query'] ) ) {
+		parse_str( wp_unslash( $_REQUEST['query'] ), $query );
 	}
+	$query['_dfrcs_query'] = dfrcs_sanitize_query( $query['_dfrcs_query'] ?? array() );
 
 	// Query API.
+	$data = array();
 	if ( ! empty( $query['_dfrcs_query'] ) ) {
 		$data = dfrapi_api_get_products_by_query( $query['_dfrcs_query'], 100, 1, $removed );
 	}

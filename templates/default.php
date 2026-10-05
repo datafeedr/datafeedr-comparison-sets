@@ -1,4 +1,4 @@
-<?php global $compset; ?>
+<?php defined( 'ABSPATH' ) || exit; global $compset; ?>
 
 <?php if ( $compset->meets_min_num_product_requirement() || dfrcs_can_manage_compset() ) : ?>
 
@@ -7,8 +7,8 @@
     <ul class="dfrcs_compset">
 		<?php if ( $dfrcs_products = dfrcs_products() ) : global $dfrcs_product;
 			foreach ( $dfrcs_products as $dfrcs_product ) : ?>
-                <li class="<?php echo dfrcs_row_class(); ?>">
-                    <a target="_blank" href="<?php echo dfrcs_url(); ?>" rel="nofollow">
+                <li class="<?php echo esc_attr( dfrcs_row_class() ); ?>">
+                    <a target="_blank" href="<?php echo esc_url( dfrcs_url() ); ?>" rel="nofollow">
                         <div class="item">
 							<?php if ( dfrcs_display_image() ) : ?>
                                 <div class="dfrcs_image"><?php echo dfrcs_image(); ?></div>

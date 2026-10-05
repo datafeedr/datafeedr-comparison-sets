@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Exit if accessed directly
+ */
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 
 class Dfrcs_Source {
 
@@ -145,6 +152,13 @@ class Dfrcs_Source {
 		$valid_filters = dfrcs_valid_filters();
 
 		$filters = array_intersect_key( $filter_args, array_flip( $valid_filters ) );
+
+		// Drop values that are arrays or have an unexpected format. These end up in Datafeedr and Amazon API queries.
+		foreach ( $filters as $k => $v ) {
+			if ( ! is_scalar( $v ) || ! dfrcs_is_valid_filter_value( $k, (string) $v ) ) {
+				unset( $filters[ $k ] );
+			}
+		}
 
 		/* Not needed, the search function converts the price automatically.
 		// Convert prices to int values for all "price" fields.

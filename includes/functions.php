@@ -1,6 +1,13 @@
 <?php
 
 /**
+ * Exit if accessed directly
+ */
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
  * Functions available from both the frontend and backend (admin).
  */
 
@@ -13,8 +20,14 @@
  */
 
 
-add_action( 'mycode_single_content', 'do_compset' );
+/**
+ * Displays a hard-coded example comparison set.
+ *
+ * @deprecated 0.9.82 This was example code. It is no longer hooked to "mycode_single_content". Use dfrcs_compset() instead.
+ */
 function do_compset( $content ) {
+
+	_deprecated_function( __FUNCTION__, '0.9.82', 'dfrcs_compset()' );
 
 	$source = array(
 		/*'id' => '1234567890',*/
@@ -251,7 +264,7 @@ function dfrcs_image( $product = array() ) {
 	$image = ( isset( $p['image'] ) && ! empty( $p['image'] ) ) ? trim( $p['image'] ) : '';
 
 	if ( ! empty( $image ) ) {
-		$html .= '<img src="' . $image . '" />';
+		$html .= '<img src="' . esc_url( $image ) . '" />';
 	}
 
 	return apply_filters( 'dfrcs_image', $html, $p );
@@ -268,10 +281,11 @@ function dfrcs_logo( $product = array() ) {
 
 	$merchant    = $p['merchant'];
 	$merchant_id = $p['merchant_id'];
-	$url         = 'https://images.datafeedr.com/m/' . $merchant_id . '.jpg';
+	$url         = esc_url( 'https://images.datafeedr.com/m/' . rawurlencode( (string) $merchant_id ) . '.jpg' );
 	$title       = esc_attr( $merchant );
+	$name        = esc_html( $merchant );
 
-	$html = "<img onerror='this.parentNode.className += \" dfrcs_missing_logo\"' src='$url' alt='$title' title='$title'><span>$merchant</span>";
+	$html = "<img onerror='this.parentNode.className += \" dfrcs_missing_logo\"' src='$url' alt='$title' title='$title'><span>$name</span>";
 
 	return apply_filters( 'dfrcs_logo', $html, $p );
 }
@@ -382,7 +396,9 @@ function dfrcs_url( $product = array() ) {
 		$url = ( $p['merchant_id'] == '7777' ) ? $p['url'] : dfrapi_url( $p );
 	}
 
-	return apply_filters( 'dfrcs_link', $url, $p );
+	// Merchants control product URLs. esc_url_raw() drops unsafe protocols (javascript:) and quotes but,
+	// unlike esc_url(), does not encode "&", so the value still works outside of HTML (e.g. redirects).
+	return esc_url_raw( apply_filters( 'dfrcs_link', $url, $p ) );
 }
 
 function dfrcs_link_text( $product = array() ) {
@@ -396,7 +412,10 @@ function dfrcs_link_text( $product = array() ) {
 		$p = $dfrcs_product;
 	}
 
-	return apply_filters( 'dfrcs_link_text', $compset->args['link_text'], $p, $compset );
+	$link_text = apply_filters( 'dfrcs_link_text', $compset->args['link_text'], $p, $compset );
+
+	// The button text may contain HTML (ie. an icon) but not scripts.
+	return is_scalar( $link_text ) ? wp_kses_post( (string) $link_text ) : '';
 }
 
 function dfrcs_row_class( $product = array() ) {
@@ -408,7 +427,7 @@ function dfrcs_row_class( $product = array() ) {
 		$p = $dfrcs_product;
 	}
 
-	$html = 'dfrcs_product_' . $p['_id'];
+	$html = 'dfrcs_product_' . sanitize_html_class( $p['_id'] );
 
 	if ( 0 == $p['_display'] ) {
 		$html .= ' dfrcs_removed';
@@ -429,7 +448,7 @@ function dfrcs_promo( $product = array() ) {
 	$html = '';
 
 	if ( isset( $p['promo'] ) ) {
-		$html .= '<div class="dfrcs_promo">' . esc_html__( $p['promo'] ) . '</div>';
+		$html .= '<div class="dfrcs_promo">' . esc_html( $p['promo'] ) . '</div>';
 	}
 
 	return apply_filters( 'dfrcs_promo', $html, $p );
@@ -440,8 +459,10 @@ function dfrcs_no_results_message() {
 	global $compset;
 
 	$message = dfrcs_get_option( 'no_results_message' );
+	$message = apply_filters( 'dfrcs_no_results_message', $message, $compset );
 
-	return apply_filters( 'dfrcs_no_results_message', $message, $compset );
+	// The message may contain HTML but not scripts.
+	return is_scalar( $message ) ? wp_kses_post( (string) $message ) : '';
 }
 
 function dfrcs_product_actions( $product = array() ) {
@@ -473,14 +494,15 @@ function dfrcs_product_actions( $product = array() ) {
 		'display'  => $display,
 	);
 
-	$status = json_encode( $status );
+	$status = esc_attr( json_encode( $status ) );
+	$pid    = esc_attr( $p['_id'] );
 
-	$remove_link   = ' <a href="#" class="dfrcs_remove_product" data-dfrcs-pid="' . $p['_id'] . '" data-dfrcs-status=\'' . $status . '\'>' . __( 'Remove Product',
+	$remove_link   = ' <a href="#" class="dfrcs_remove_product" data-dfrcs-pid="' . $pid . '" data-dfrcs-status=\'' . $status . '\'>' . __( 'Remove Product',
 			DFRCS_DOMAIN ) . '</a>';
-	$restore_link  = ' <a href="#" class="dfrcs_restore_product" data-dfrcs-pid="' . $p['_id'] . '" data-dfrcs-status=\'' . $status . '\'>' . __( 'Restore Product',
+	$restore_link  = ' <a href="#" class="dfrcs_restore_product" data-dfrcs-pid="' . $pid . '" data-dfrcs-status=\'' . $status . '\'>' . __( 'Restore Product',
 			DFRCS_DOMAIN ) . '</a>';
-	$settings_link = ' <a href="' . add_query_arg( array( 'page' => 'dfrcs_options' ),
-			admin_url( 'admin.php' ) ) . '" target="_blank">' . __( 'Change Settings', DFRCS_DOMAIN ) . '</a>';
+	$settings_link = ' <a href="' . esc_url( add_query_arg( array( 'page' => 'dfrcs_options' ),
+			admin_url( 'admin.php' ) ) ) . '" target="_blank">' . __( 'Change Settings', DFRCS_DOMAIN ) . '</a>';
 
 	$html .= '<div class="dfrcs_product_actions">';
 
@@ -537,23 +559,25 @@ function dfrcs_product_debug( $product = array() ) {
 	foreach ( $fields as $field ) {
 		if ( isset( $p[ $field ] ) ) {
 
+			$label = esc_html( $field );
+
 			if ( 'url' == $field ) {
 				$url  = dfrcs_url( $p );
-				$html .= "<strong>$field</strong> - <a style='display:inline;' target='_blank' href='$url'>$url</a>\n";
+				$html .= "<strong>$label</strong> - <a style='display:inline;' target='_blank' href='" . esc_url( $url ) . "'>" . esc_html( $url ) . "</a>\n";
 
 			} elseif ( 'image' == $field ) {
 				$img  = $p[ $field ];
-				$html .= "<strong>$field</strong> - <a style='display:inline;' target='_blank' href='$img'>$img</a>\n";
+				$html .= "<strong>$label</strong> - <a style='display:inline;' target='_blank' href='" . esc_url( $img ) . "'>" . esc_html( $img ) . "</a>\n";
 
 			} elseif ( 'price' == $field || 'saleprice' == $field || 'finalprice' == $field ) {
 				$currency = dfrcs_currency( $p );
 				$price    = dfrapi_int_to_price( $p[ $field ] );
 				$val      = $currency . $price;
-				$html     .= "<strong>$field</strong> - " . esc_html( $val ) . "\n";
+				$html     .= "<strong>$label</strong> - " . esc_html( $val ) . "\n";
 
 			} else {
 				$val  = $p[ $field ];
-				$html .= "<strong>$field</strong> - " . esc_html( $val ) . "\n";
+				$html .= "<strong>$label</strong> - " . esc_html( is_scalar( $val ) ? $val : wp_json_encode( $val ) ) . "\n";
 			}
 		}
 	}
@@ -784,6 +808,10 @@ function dfrcs_select( $hash ) {
 
 	global $wpdb;
 
+	if ( ! is_string( $hash ) ) {
+		return false;
+	}
+
 	$hash = trim( $hash );
 
 	if ( ! dfrcs_is_valid_md5( $hash ) ) {
@@ -803,6 +831,10 @@ function dfrcs_select( $hash ) {
 function dfrcs_update_last_query( $hash, $query ) {
 
 	global $wpdb;
+
+	if ( ! is_string( $hash ) ) {
+		return;
+	}
 
 	$hash = trim( $hash );
 
@@ -850,20 +882,20 @@ function dfrcs_display_search_results( $products, $hash ) {
 		return;
 	}
 
-	$included = dfrcs_extract_all_product_ids_from_products_array( unserialize( $compset['products'] ) );
-	$removed  = unserialize( $compset['removed'] );
-	$added    = unserialize( $compset['added'] );
+	$included = dfrcs_extract_all_product_ids_from_products_array( unserialize( $compset['products'], [ 'allowed_classes' => false ] ) );
+	$removed  = unserialize( $compset['removed'], [ 'allowed_classes' => false ] );
+	$added    = unserialize( $compset['added'], [ 'allowed_classes' => false ] );
 
 	$html .= '<table id="dfrcs_search_results">';
 
 	foreach ( $products as $product ) {
 
-		$image    = ( isset( $product['image'] ) ) ? '<a href="' . $product['image'] . '" target="_blank"><img src="' . $product['image'] . '" /></a>' : '';
-		$name     = ( isset( $product['name'] ) ) ? $product['name'] : 'n/a';
-		$name     = $name . ' <span class="id" title="Product ID">' . $product['_id'] . '</span>';
-		$network  = ( isset( $product['source'] ) ) ? '<span class="source" title="Affiliate Network">' . $product['source'] . '</span>' : '';
-		$merchant = ( isset( $product['merchant'] ) ) ? '<span class="merchant" title="Merchant">' . $product['merchant'] . '</span>' : '';
-		$brand    = ( isset( $product['brand'] ) ) ? '<span class="brand" title="Brand">' . $product['brand'] . '</span>' : '';
+		$image    = ( isset( $product['image'] ) ) ? '<a href="' . esc_url( $product['image'] ) . '" target="_blank"><img src="' . esc_url( $product['image'] ) . '" /></a>' : '';
+		$name     = ( isset( $product['name'] ) ) ? esc_html( $product['name'] ) : 'n/a';
+		$name     = $name . ' <span class="id" title="Product ID">' . esc_html( $product['_id'] ) . '</span>';
+		$network  = ( isset( $product['source'] ) ) ? '<span class="source" title="Affiliate Network">' . esc_html( $product['source'] ) . '</span>' : '';
+		$merchant = ( isset( $product['merchant'] ) ) ? '<span class="merchant" title="Merchant">' . esc_html( $product['merchant'] ) . '</span>' : '';
+		$brand    = ( isset( $product['brand'] ) ) ? '<span class="brand" title="Brand">' . esc_html( $product['brand'] ) . '</span>' : '';
 		$price    = ( isset( $product['price'] ) ) ? '<span class="price" title="Price">' . dfrcs_price( $product ) . '</span>' : '';
 
 		$state = 'available';
@@ -874,7 +906,7 @@ function dfrcs_display_search_results( $products, $hash ) {
 		}
 
 		if ( 'available' == $state ) {
-			$action = '<span class="add" title="Add this product to your comparison set." data-dfrcs-pid="' . $product['_id'] . '">Add</span>';
+			$action = '<span class="add" title="Add this product to your comparison set." data-dfrcs-pid="' . esc_attr( $product['_id'] ) . '">Add</span>';
 		} elseif ( 'removed' == $state ) {
 			$action = '<span class="removed" title="This product was removed from your comparison set.">Removed</span>';
 		} elseif ( 'included' == $state ) {
@@ -937,6 +969,39 @@ function dfrcs_valid_filters() {
 	);
 
 	return apply_filters( 'dfrcs_valid_filters', $filters );
+}
+
+/**
+ * Returns true if $value is an acceptable value for the search filter $key (from the "filters" source attribute).
+ *
+ * Filters added with the "dfrcs_valid_filters" filter accept any string without control characters. Use the
+ * "dfrcs_is_valid_filter_value" filter to validate them more strictly.
+ *
+ * @since 0.9.82
+ *
+ * @param string $key Filter name, ie. "currency" or "finalprice_min".
+ * @param string $value Filter value, ie. "USD" or "30".
+ *
+ * @return bool
+ */
+function dfrcs_is_valid_filter_value( string $key, string $value ): bool {
+
+	if ( preg_match( '/[\x00-\x1F\x7F]/', $value ) ) {
+		$valid = false;
+	} elseif ( 'currency' === $key ) {
+		$valid = (bool) preg_match( '/^[A-Za-z]{3}$/', $value );
+	} elseif ( 'amazon_locale' === $key ) {
+		$valid = (bool) preg_match( '/^[A-Za-z]{2,5}$/', $value );
+	} elseif ( in_array( $key, array( 'merchant_id', 'source_id' ), true ) ) {
+		$valid = (bool) preg_match( '/^\d+(\s*[,|]\s*\d+)*$/', $value );
+	} elseif ( preg_match( '/_(min|max)$/', $key ) ) {
+		$valid = (bool) preg_match( '/^(\$|€|£)?\s*\d[\d.,]*$/u', $value );
+	} else {
+		// Includes "image", "onsale" and "direct_url": their value only selects the "yes" or "no" operator.
+		$valid = true;
+	}
+
+	return (bool) apply_filters( 'dfrcs_is_valid_filter_value', $valid, $key, $value );
 }
 
 /**
@@ -1399,6 +1464,196 @@ function dfrcs_display_promo(): bool {
  */
 function dfrcs_use_amazon_data_in_search(): bool {
 	return (bool) dfrcs_get_option( 'use_amazon_data_in_search' );
+}
+
+/**
+ * Returns the integrations that can be enabled on the settings page. Each one is a file in this plugin's /integrations/ directory.
+ *
+ * @since 0.9.82
+ *
+ * @return string[]
+ */
+function dfrcs_available_integrations(): array {
+	return array( 'woocommerce' );
+}
+
+/**
+ * Sanitizes a plain-text setting: strips tags and control characters and trims.
+ *
+ * Same as dfrapi_sanitize_setting_text() in the Datafeedr API plugin, copied so this plugin
+ * does not fatal while the Datafeedr API plugin is inactive.
+ *
+ * @since 0.9.82
+ *
+ * @param mixed $value
+ *
+ * @return string
+ */
+function dfrcs_sanitize_setting_text( $value ): string {
+	if ( ! is_scalar( $value ) ) {
+		return '';
+	}
+
+	$value = wp_strip_all_tags( (string) $value );
+	$value = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
+
+	return trim( $value );
+}
+
+/**
+ * Sanitizes a list of product field names (ie. "merchant_id"). Only letters, numbers and "_" are allowed.
+ *
+ * @since 0.9.82
+ *
+ * @param array $fields
+ *
+ * @return array
+ */
+function dfrcs_sanitize_field_names( $fields ): array {
+	return array_filter( array_unique( (array) $fields ), function ( $field ) {
+		return is_string( $field ) && preg_match( '/^[A-Za-z0-9_]+$/', $field );
+	} );
+}
+
+/**
+ * Sanitizes text that is placed inside a double-quoted CSS string (the "Loading Text" setting).
+ *
+ * @since 0.9.82
+ *
+ * @param mixed $text
+ *
+ * @return string
+ */
+function dfrcs_sanitize_css_content( $text ): string {
+	$text = dfrcs_sanitize_setting_text( $text );
+
+	return trim( str_replace( array( '"', '\\', '{', '}', '<', '>' ), '', $text ) );
+}
+
+/**
+ * Returns a comparison set hash from the current request, or '' if it's missing or not a string.
+ *
+ * The JS sends the hash either as "<md5>" or as the wrapper's CSS ID selector "#hash_<md5>".
+ *
+ * @since 0.9.82
+ *
+ * @param string $key Request key. Default: "hash".
+ *
+ * @return string
+ */
+function dfrcs_request_hash( string $key = 'hash' ): string {
+	if ( ! isset( $_REQUEST[ $key ] ) || ! is_string( $_REQUEST[ $key ] ) ) {
+		return '';
+	}
+
+	return trim( str_replace( '#hash_', '', wp_unslash( $_REQUEST[ $key ] ) ) );
+}
+
+/**
+ * Returns a product ID from the current request, or '' if it's missing or invalid.
+ *
+ * Datafeedr product IDs are numeric strings. Amazon product IDs are ASINs (letters and numbers).
+ *
+ * @since 0.9.82
+ *
+ * @return string
+ */
+function dfrcs_request_product_id(): string {
+	if ( ! isset( $_REQUEST['pid'] ) || ! is_scalar( $_REQUEST['pid'] ) ) {
+		return '';
+	}
+
+	$pid = trim( (string) wp_unslash( $_REQUEST['pid'] ) );
+
+	return preg_match( '/^[A-Za-z0-9]{1,40}$/', $pid ) ? $pid : '';
+}
+
+/**
+ * Returns the product "status" flags sent with the Remove/Restore product requests as booleans.
+ *
+ * @since 0.9.82
+ *
+ * @return bool[] Keys: auto, added, removed, excluded, display.
+ */
+function dfrcs_request_product_status(): array {
+	$status = ( isset( $_REQUEST['status'] ) && is_array( $_REQUEST['status'] ) ) ? wp_unslash( $_REQUEST['status'] ) : array();
+	$flags  = array();
+
+	foreach ( array( 'auto', 'added', 'removed', 'excluded', 'display' ) as $key ) {
+		$flags[ $key ] = isset( $status[ $key ] ) && is_scalar( $status[ $key ] ) && in_array( strtolower( (string) $status[ $key ] ), array( 'true', '1' ), true );
+	}
+
+	return $flags;
+}
+
+/**
+ * Sanitizes a search query from the "Add Products" search form so that only the expected structure is stored:
+ *
+ *  [ 0 => [ 'field' => 'name', 'operator' => 'contain', 'value' => 'shoes' ], ... ]
+ *
+ * Same rules as dfrps_sanitize_query() in the Datafeedr Product Sets plugin. Values are not trimmed.
+ *
+ * @since 0.9.82
+ *
+ * @param mixed $query
+ *
+ * @return array
+ */
+function dfrcs_sanitize_query( $query ): array {
+
+	if ( ! is_array( $query ) ) {
+		return array();
+	}
+
+	$clean = array();
+
+	foreach ( array_slice( $query, 0, 100, true ) as $index => $row ) {
+
+		if ( ! is_array( $row ) ) {
+			continue;
+		}
+
+		$clean_row = array();
+
+		foreach ( array( 'field', 'operator' ) as $key ) {
+			if ( isset( $row[ $key ] ) && is_scalar( $row[ $key ] ) ) {
+				$clean_row[ $key ] = sanitize_key( $row[ $key ] );
+			}
+		}
+
+		foreach ( array( 'value', 'value2' ) as $key ) {
+			if ( isset( $row[ $key ] ) && is_scalar( $row[ $key ] ) ) {
+				$value             = strip_tags( (string) $row[ $key ] );
+				$clean_row[ $key ] = preg_replace( '/[\x00-\x1F\x7F]/', '', $value );
+			}
+		}
+
+		if ( ! empty( $clean_row['field'] ) ) {
+			$clean[ absint( $index ) ] = $clean_row;
+		}
+	}
+
+	return $clean;
+}
+
+/**
+ * Returns "Class: message (code)" for an exception, ie. "DatafeedrError: No results found for your request. (0)".
+ *
+ * Use this instead of print_r( $exception ): an exception's stack trace contains the arguments of each call,
+ * which for Datafeedr API requests include the API Access ID and Secret Key.
+ *
+ * @since 0.9.82
+ *
+ * @param mixed $exception
+ *
+ * @return string
+ */
+function dfrcs_exception_summary( $exception ): string {
+	if ( ! ( $exception instanceof Throwable ) ) {
+		return is_scalar( $exception ) ? (string) $exception : gettype( $exception );
+	}
+
+	return get_class( $exception ) . ': ' . $exception->getMessage() . ' (' . $exception->getCode() . ')';
 }
 
 /**

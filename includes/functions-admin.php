@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Exit if accessed directly
+ */
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 // Create comparison set database table.
 function dfrcs_create_compsets_table() {
 	global $wpdb;

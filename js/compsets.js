@@ -163,7 +163,7 @@ jQuery(function ($) {
                     toolbar: 0 // determines whether a toolbar (includes the forward and back buttons) is displayed {1 (YES) or 0 (NO)}.
                 };
 
-                settings = $.extend({}, $.fn.popupWindow.defaultSettings, instanceSettings || {});
+                var settings = $.extend({}, $.fn.popupWindow.defaultSettings, instanceSettings || {});
 
                 var windowFeatures = 'height=' + settings.height +
                     ',width=' + settings.width +
@@ -180,13 +180,9 @@ jQuery(function ($) {
 
                 if (settings.centerBrowser) {
 
-                    if ($.browser.msie) {//hacked together for IE browsers
-                        centeredY = (window.screenTop - 120) + ((((document.documentElement.clientHeight + 120) / 2) - (settings.height / 2)));
-                        centeredX = window.screenLeft + ((((document.body.offsetWidth + 20) / 2) - (settings.width / 2)));
-                    } else {
-                        centeredY = window.screenY + (((window.outerHeight / 2) - (settings.height / 2)));
-                        centeredX = window.screenX + (((window.outerWidth / 2) - (settings.width / 2)));
-                    }
+                    // jQuery 1.9 removed the browser-detection property the old IE-only branch here used, so it threw an error.
+                    centeredY = window.screenY + (((window.outerHeight / 2) - (settings.height / 2)));
+                    centeredX = window.screenX + (((window.outerWidth / 2) - (settings.width / 2)));
                     window.open(settings.windowURL, settings.windowName, windowFeatures + ',left=' + centeredX + ',top=' + centeredY).focus();
                 } else if (settings.centerScreen) {
                     centeredY = (screen.height - settings.height) / 2;

@@ -1,6 +1,13 @@
 <?php
 
 /**
+ * Exit if accessed directly
+ */
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
  * Public methods.
  * $compset->create();
  * $compset->display();
@@ -69,17 +76,17 @@ class Dfrcs {
 
 		if ( $this->cached ) {
 			$this->cache_is_expired = $this->cache_is_expired( $this->cached['updated'] );
-			$this->removed          = unserialize( $this->cached['removed'] );
-			$this->added            = unserialize( $this->cached['added'] );
+			$this->removed          = unserialize( $this->cached['removed'], [ 'allowed_classes' => false ] );
+			$this->added            = unserialize( $this->cached['added'], [ 'allowed_classes' => false ] );
 			$this->date_updated     = $this->cached['updated'];
 			$this->date_created     = $this->cached['created'];
 		}
 
 		if ( $this->cached && ! $this->cache_is_expired ) {
 
-			$this->products = unserialize( $this->cached['products'] );
+			$this->products = unserialize( $this->cached['products'], [ 'allowed_classes' => false ] );
 			$this->products = $this->filter_products();
-			$this->log      = unserialize( $this->cached['log'] );
+			$this->log      = unserialize( $this->cached['log'], [ 'allowed_classes' => false ] );
 
 			$this->set_num_products();
 			$this->set_num_merchants();
@@ -139,7 +146,8 @@ class Dfrcs {
 			$this->query_by_name();
 			$this->add_custom_products();
 		} catch ( DatafeedrError $exception ) {
-			$this->log( 'ERROR', __( 'DatafeedrError Exception: ' . print_r( $exception, true ), DFRCS_DOMAIN ) );
+			// Never log or print the exception object: its stack trace contains the API request, including API keys.
+			$this->log( 'ERROR', 'DatafeedrError Exception: ' . dfrcs_exception_summary( $exception ) );
 			$this->errors[] = $exception;
 
 			return;
@@ -201,7 +209,7 @@ class Dfrcs {
 		if ( ! empty( $this->errors ) ) {
 			if ( dfrcs_can_manage_compset() ) {
 				$html = '<div><strong>This compset is not displaying because the following DatafeedrError exception was thrown: </strong>';
-				$html .= '<pre>' . print_r( $this->errors, true ) . '</pre></div>';
+				$html .= '<pre>' . esc_html( implode( "\n", array_map( 'dfrcs_exception_summary', $this->errors ) ) ) . '</pre></div>';
 			} else {
 				$html = ( ! empty( $no_results_message = dfrcs_no_results_message() ) ) ?
 					'<div class="dfrcs_no_results_message">' . esc_html( $no_results_message ) . '</div>' :
@@ -327,7 +335,13 @@ class Dfrcs {
 	}
 
 	private function set_context() {
-		$context       = ( isset( $this->source->original['context'] ) ) ? $this->source->original['context'] : 'default';
+		$context = ( isset( $this->source->original['context'] ) ) ? $this->source->original['context'] : 'default';
+
+		// The context becomes part of a template file name and a CSS class, so only allow letters, numbers, "_" and "-".
+		if ( ! is_string( $context ) || ! preg_match( '/^[A-Za-z0-9_-]{1,100}$/', $context ) ) {
+			$context = 'default';
+		}
+
 		$this->context = apply_filters( 'dfrcs_context', $context, $this );
 	}
 
@@ -451,11 +465,15 @@ class Dfrcs {
 
 		$dir = get_stylesheet_directory() . '/dfrcs-templates/';
 
-		$paths = array(
-			$dir . $this->context . '.php',
-			$dir . 'default.php',
-			DFRCS_PATH . 'templates/default.php',
-		);
+		$paths = array();
+
+		// Never let the context point outside the dfrcs-templates directory.
+		if ( is_string( $this->context ) && '' !== $this->context && 0 === validate_file( $this->context ) && false === strpos( $this->context, '/' ) && false === strpos( $this->context, '\\' ) ) {
+			$paths[] = $dir . $this->context . '.php';
+		}
+
+		$paths[] = $dir . 'default.php';
+		$paths[] = DFRCS_PATH . 'templates/default.php';
 
 		foreach ( $paths as $path ) {
 			if ( file_exists( $path ) ) {
@@ -509,9 +527,10 @@ class Dfrcs {
 			$method = '';
 		}
 
-		$classes = $method . ' ' . $this->css_class;
+		$classes = array_filter( array_map( 'sanitize_html_class', preg_split( '/\s+/', $method . ' ' . $this->css_class ) ) );
+		$classes = implode( ' ', $classes );
 		$html    = '<div class="dfrcs">';
-		$html    .= "<div class='dfrcs_inner $classes' data-dfrcs='$this->encoded_source' id='$this->css_id'>";
+		$html    .= "<div class='dfrcs_inner " . esc_attr( $classes ) . "' data-dfrcs='" . esc_attr( $this->encoded_source ) . "' id='" . esc_attr( $this->css_id ) . "'>";
 
 		return $html;
 	}
@@ -912,21 +931,8 @@ class Dfrcs {
 				return;
 			}
 
-			// Add https = true to query options.
-			add_filter( 'dfrapi_api_options', function ( $options ) {
-				$options['https'] = true;
-
-				return $options;
-			} );
-
+			// Datafeedr API 1.4.3+ always uses HTTPS (see ADR 0003), so no dfrapi_api_options filter is needed here.
 			$api = dfrapi_api( dfrapi_get_transport_method() );
-
-			// Remove https = true to query options.
-			add_filter( 'dfrapi_api_options', function ( $options ) {
-				$options['https'] = false;
-
-				return $options;
-			} );
 
 			if ( $amazon_api === 'capi' ) {
 
@@ -987,7 +993,7 @@ class Dfrcs {
 			try {
 				$response = $search->execute();
 			} catch ( DatafeedrError $e ) {
-				$this->log( 'query_amazon_by_' . $field . '/api_response/error', print_r( $e, true ) );
+				$this->log( 'query_amazon_by_' . $field . '/api_response/error', dfrcs_exception_summary( $e ) );
 				break;
 			}
 

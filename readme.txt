@@ -7,8 +7,8 @@ License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
 Requires at least: 3.8
-Tested up to: 7.0-beta
-Stable tag: 0.9.81
+Tested up to: 7.1
+Stable tag: 0.9.82
 
 Automatically create price comparison sets for your WooCommerce products or by using a shortcode.
 
@@ -204,6 +204,20 @@ Feel free to contact us [here](https://datafeedrapi.helpscoutdocs.com/contact?ut
 3. This is the configuration page of the Datafeedr Comparison Sets plugin.
 
 == Changelog ==
+
+= 0.9.82 - 2026/10/05 =
+* Security: The `context` value of the `[dfrcs]` shortcode is now restricted to letters, numbers, `_` and `-`, and can no longer load template files from outside the theme's `dfrcs-templates` directory or add HTML attributes to the comparison set.
+* Security: Product image, affiliate and merchant logo URLs, merchant names and product IDs are now escaped in comparison sets, in the "Add Products" search results and in the debug information. URLs with unsafe protocols (ie. `javascript:`) are removed.
+* Security: Now requires Datafeedr API 1.4.3 or greater, which contains related security fixes. Removed a filter that turned off HTTPS for Datafeedr API requests made after an Amazon query (Datafeedr API 1.4.3 and greater always use HTTPS).
+* Security: API errors are no longer printed or logged with their full stack trace, which could include the API keys.
+* Security: Settings are now sanitized when saved. "Button Text" and "No Results Message" may still contain HTML, but not scripts. Only integrations that ship with the plugin can be enabled.
+* Security: The search query, product IDs and product status values sent to the comparison set AJAX handlers are now validated. Fixed fatal errors caused by unexpected values, including a request to the public comparison set handler without a signature.
+* Security: The values in the shortcode's `filters` attribute are now validated before they are used in API queries.
+* Security: Stored comparison set data is now read with `allowed_classes => false`. Added direct file access protection to the remaining PHP files.
+* Fixed the "Add Products" popup window throwing a JavaScript error instead of opening centered.
+* The example function `do_compset()` is deprecated and no longer runs on the `mycode_single_content` hook.
+* Added the `dfrcs_load_google_fonts` filter. Return `false` to stop loading the Roboto font from Google Fonts.
+* Added the `dfrcs_is_valid_filter_value` filter to validate custom search filters.
 
 = 0.9.81 - 2026/03/23 =
 * Added support for Amazon's Creators API program.

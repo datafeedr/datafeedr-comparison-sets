@@ -1,5 +1,12 @@
 <?php
 
+/**
+ * Exit if accessed directly
+ */
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 
 /**
  * Class Dfrcs_Plugin_Dependency
