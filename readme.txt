@@ -7,8 +7,8 @@ License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Requires PHP: 7.4
 Requires at least: 3.8
-Tested up to: 7.1
-Stable tag: 0.9.82
+Tested up to: 7.2
+Stable tag: 0.9.83
 
 Automatically create price comparison sets for your WooCommerce products or by using a shortcode.
 
@@ -204,6 +204,9 @@ Feel free to contact us [here](https://datafeedrapi.helpscoutdocs.com/contact?ut
 3. This is the configuration page of the Datafeedr Comparison Sets plugin.
 
 == Changelog ==
+
+= 0.9.83 - 2026/12/07 =
+* Updated "tested up to" value
 
 = 0.9.82 - 2026/10/05 =
 * Security: The `context` value of the `[dfrcs]` shortcode is now restricted to letters, numbers, `_` and `-`, and can no longer load template files from outside the theme's `dfrcs-templates` directory or add HTML attributes to the comparison set.
